@@ -1,4 +1,6 @@
 import { accountMaps, USD_CATEGORY_ROWS } from "../audit/totals";
+import { ACCOUNT_NAME } from "../accounts";
+import { assignedCategoryNames, categoryFilterValues, categoryJoins, categoryLabel, DEFAULT_CATEGORY_NAMES, merchantName } from "../category-labels";
 import type { Config } from "../config";
 import type { Env } from "../env";
 import { HttpError, json, jsonBody, unprocessable } from "../http";
@@ -10,7 +12,7 @@ const categoryTable = (kind: Assignment) => kind === "merchant" ? "merchant_cate
 async function assignments(env: Env, url: URL, kind: Assignment): Promise<Response> {
   const query = (url.searchParams.get("q") ?? "").trim();
   if (query.length > 200) throw unprocessable(`${kind} search must be at most 200 characters`);
-  const name = kind === "merchant" ? "trim(coalesce(nullif(t.merchant_name, ''), t.name, ''))" :
+  const name = kind === "merchant" ? merchantName("t") :
     zelleRecipient("t.name", "t.merchant_name", "t.amount_cents");
   const filter = kind === "recipient" ? `WHERE t.amount_cents > 0
     AND (instr(upper(t.name), 'ZELLE') > 0 OR instr(upper(t.merchant_name), 'ZELLE') > 0)` : "";
@@ -41,8 +43,12 @@ async function setAssignment(env: Env, request: Request, kind: Assignment): Prom
   if (category === null) {
     await env.DB.prepare(`DELETE FROM ${table} WHERE ${kind} = upper(?)`).bind(key).run();
   } else {
-    await env.DB.prepare(`INSERT INTO ${table} (${kind}, category) VALUES (upper(?), ?)
-      ON CONFLICT (${kind}) DO UPDATE SET category = excluded.category`).bind(key, category.trim()).run();
+    const label = category.trim();
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO custom_categories (category_key, category) VALUES (?, ?)").bind(label.toLowerCase(), label),
+      env.DB.prepare(`INSERT INTO ${table} (${kind}, category) VALUES (upper(?), ?)
+        ON CONFLICT (${kind}) DO UPDATE SET category = excluded.category`).bind(key, label),
+    ]);
   }
   return json({ category: category?.trim() ?? null });
 }
@@ -51,6 +57,13 @@ export const merchants = (env: Env, url: URL) => assignments(env, url, "merchant
 export const zelleRecipients = (env: Env, url: URL) => assignments(env, url, "recipient");
 export const setMerchantCategory = (env: Env, request: Request) => setAssignment(env, request, "merchant");
 export const setZelleCategory = (env: Env, request: Request) => setAssignment(env, request, "recipient");
+
+export async function categoryOptions(env: Env): Promise<Response> {
+  const [assigned, saved] = await Promise.all([assignedCategoryNames(env), env.DB.prepare(`SELECT category FROM custom_categories
+    UNION SELECT category FROM category_budgets`).all<{ category: string }>()]);
+  const options = [...Object.values(DEFAULT_CATEGORY_NAMES), ...saved.results.map(r => r.category), ...assigned];
+  return json([...new Map(options.map(name => [name.toLowerCase(), name])).values()]);
+}
 
 const PERIODS = {
   range: "?6",
@@ -61,26 +74,22 @@ const PERIODS = {
 const realDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
   Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 
-const DEFAULT_NAMES: Record<string, string> = {
-  FOOD_AND_DRINK: "Food & drink", GENERAL_MERCHANDISE: "Shopping", RENT_AND_UTILITIES: "Rent & utilities",
-  TRANSPORTATION: "Transportation", GENERAL_SERVICES: "Services", HOME_IMPROVEMENT: "Home",
-  GOVERNMENT_AND_NON_PROFIT: "Government & giving", BANK_FEES: "Fees", INTEREST: "Interest charged",
-  TRANSFER_OUT: "Transfers out (not matched)", OTHER: "Other",
-};
+const SPENDING = `WITH spending AS (${USD_CATEGORY_ROWS}), categorized AS (
+  SELECT s.id, s.owner, s.date, s.amount_cents, ${categoryLabel("s.category")} AS category,
+    CASE WHEN s.zelle_recipient IS NOT NULL THEN 'Zelle to ' || s.zelle_recipient ELSE s.label END AS name
+  FROM spending s ${categoryJoins("trim(s.merchant)", "s.zelle_recipient")}
+  WHERE s.bucket = 'spend'
+)`;
 
 type Group = keyof typeof PERIODS;
 async function spending(env: Env, from: string, to: string, group: Group, owner: string | null = null) {
-  const { results } = await env.DB.prepare(`WITH spending AS (${USD_CATEGORY_ROWS})
-    SELECT ${PERIODS[group]} AS period, coalesce(z.category, m.category, s.category) AS category,
-           coalesce(z.category, m.category) IS NOT NULL AS custom, sum(s.amount_cents) AS cents
-    FROM spending s LEFT JOIN merchant_categories m ON m.merchant = trim(s.merchant)
-    LEFT JOIN zelle_recipient_categories z ON z.recipient = upper(s.zelle_recipient)
-    WHERE s.bucket = 'spend'${owner ? " AND s.owner = ?8" : ""}
-    GROUP BY 1, 2, 3 ORDER BY 1 DESC, cents DESC, 2`)
+  const { results } = await env.DB.prepare(`${SPENDING}
+    SELECT ${PERIODS[group]} AS period, s.category, sum(s.amount_cents) AS cents
+    FROM categorized s ${owner ? " WHERE s.owner = ?8" : ""}
+    GROUP BY 1, 2 ORDER BY 1 DESC, cents DESC, 2`)
     .bind(from, ...await accountMaps(env), from, to, ...(owner ? [owner] : []))
-    .all<{ period: string; category: string; custom: number; cents: number }>();
-  return results.map(({ custom, ...r }) => ({ ...r, category: custom ? r.category :
-    (DEFAULT_NAMES[r.category] ?? r.category.toLowerCase().replaceAll("_", " ").replace(/^./, c => c.toUpperCase())) }));
+    .all<{ period: string; category: string; cents: number }>();
+  return results;
 }
 
 function aggregate(rows: { period: string; category: string; cents: number }[]) {
@@ -94,18 +103,41 @@ function aggregate(rows: { period: string; category: string; cents: number }[]) 
   return [...totals.values()];
 }
 
-export async function categoryTotals(env: Env, config: Config, url: URL): Promise<Response> {
-  const { searchParams } = url;
+function reportRange(config: Config, { searchParams }: URL) {
   const from = searchParams.get("from") ?? "", to = searchParams.get("to") ?? "";
   if (!realDate(from) || !realDate(to) || from > to) throw unprocessable("give valid from and to dates (YYYY-MM-DD), in order");
   if (Date.parse(to) - Date.parse(from) > 800 * 864e5) throw unprocessable("choose a date range of at most 800 days");
-  const group = searchParams.get("group") ?? "range";
-  if (!Object.hasOwn(PERIODS, group)) throw unprocessable("group must be range, day, week, or month");
   const owner = searchParams.get("owner");
   if (owner !== null && !config.users.has(owner)) throw unprocessable("unknown owner");
+  return { from, to, owner };
+}
+
+export async function categoryTotals(env: Env, config: Config, url: URL): Promise<Response> {
+  const { from, to, owner } = reportRange(config, url);
+  const group = url.searchParams.get("group") ?? "range";
+  if (!Object.hasOwn(PERIODS, group)) throw unprocessable("group must be range, day, week, or month");
   const rows = aggregate(await spending(env, from, to, group as Group, owner));
   const totals = aggregate(rows.map(row => ({ ...row, period: from }))).map(({ category, cents }) => ({ category, cents }));
   return json({ from, to, group, currency: "USD", rows, totals });
+}
+
+export async function categoryTransactions(env: Env, config: Config, url: URL): Promise<Response> {
+  const { from, to, owner } = reportRange(config, url);
+  const category = url.searchParams.get("category")?.trim();
+  if (!category || category.length > 64) throw unprocessable("give a category name of at most 64 characters");
+  const [maps, labels] = await Promise.all([accountMaps(env), categoryFilterValues(env, [category])]);
+  const limit = 500;
+  const { results } = await env.DB.prepare(`${SPENDING}, matched AS (
+    SELECT s.*, count(*) OVER () AS count, sum(s.amount_cents) OVER () AS total_cents FROM categorized s
+    WHERE s.category COLLATE NOCASE IN (SELECT value FROM json_each(?8))${owner ? " AND s.owner = ?9" : ""}
+    ORDER BY s.date DESC, s.id DESC LIMIT ${limit}
+  )
+  SELECT m.*, ${ACCOUNT_NAME("accounts")} AS account_name, accounts.mask AS account_mask, i.institution_name
+  FROM matched m JOIN transactions t ON t.id = m.id JOIN accounts ON accounts.id = t.account_id
+  LEFT JOIN items i ON i.id = accounts.item_id ORDER BY m.date DESC, m.id DESC`)
+    .bind(from, ...maps, from, to, labels, ...(owner ? [owner] : [])).all<{ count: number; total_cents: number }>();
+  const { count = 0, total_cents = 0 } = results[0] ?? {};
+  return json({ count, total_cents, more: count > limit, transactions: results.map(({ count, total_cents, ...row }) => row) });
 }
 
 const monthPattern = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;

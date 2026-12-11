@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { LEFT_OUT } from "../accounts";
+import { sourceCategory } from "../category-labels";
 import { zelleRecipient } from "../zelle";
 
 /** CFA, the Complete financial audit (docs/cfa.md), phase C1: what the audit's charts read, kept
@@ -89,9 +90,7 @@ const classified = (includeRecipient = false) => `
   )
   SELECT t.id, t.owner, t.date, substr(t.date, 1, 7) AS month, t.merchant, t.label, t.amt AS amount_cents,
     ${includeRecipient ? "t.zelle_recipient," : ""}
-    CASE WHEN t.amt < 0 AND t.category = 'BANK_FEES' THEN 'CREDITS'
-         WHEN t.amt > 0 AND t.category = 'BANK_FEES' AND upper(t.label) LIKE '%INTEREST%' THEN 'INTEREST'
-         ELSE t.category END AS category,
+    ${sourceCategory("t.category", "t.amt", "t.label")} AS category,
     CASE
       WHEN o.bucket IS NOT NULL THEN o.bucket
       WHEN t.pair_account IS NOT NULL THEN

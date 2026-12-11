@@ -6,7 +6,9 @@ import { bankHealth, bankRows, syncHealth } from "../health";
 import { stripFlights } from "../flights";
 import { RESERVED } from "./link";
 import { ACCOUNT_NAME, LEFT_OUT, PLAID_ITEM } from "../accounts";
+import { categoryFilterValues, categoryJoins, categoryLabel, merchantName, sourceCategory } from "../category-labels";
 import { IN_NET_WORTH, markIfLeftOutTags } from "../audit/totals";
+import { zelleRecipient } from "../zelle";
 
 /** Read API for the pages in public/, plus tag editing. */
 
@@ -233,6 +235,14 @@ export async function transactions(env: Env, url: URL): Promise<Response> {
   if (categories.length > MAX_FILTER_CATEGORIES || categories.some((c) => !/^[A-Z_]{2,48}$/.test(c))) {
     throw unprocessable(`category must be Plaid categories like FOOD_AND_DRINK (or OTHER, for none), at most ${MAX_FILTER_CATEGORIES}`);
   }
+  const effective = [...new Set(p.getAll("effective_category").map(c => c.trim()).filter(Boolean))];
+  if (effective.length > MAX_FILTER_CATEGORIES || effective.some(c => c.length > 64)) {
+    throw unprocessable(`give up to ${MAX_FILTER_CATEGORIES} category names of at most 64 characters each`);
+  }
+  const includeCategories = effective.length > 0 || p.get("with_categories") === "1";
+  const merchant = merchantName("t");
+  const recipient = zelleRecipient("t.name", "t.merchant_name", "t.amount_cents");
+  const label = categoryLabel(sourceCategory("t.category", "t.amount_cents", merchant));
   const limit = intParam(url, "limit", { def: 500, min: 1, max: 1000 })!;
   // trip_id (repeatable, or comma-separated): the confirmed transactions of any of these Kos trips (docs/trips.md
   // §6, §41). The query then starts from those trips' links (by the primary key, trip first; CROSS JOIN keeps that
@@ -282,6 +292,10 @@ export async function transactions(env: Env, url: URL): Promise<Response> {
     clauses.push(`(${any.join(" OR ")})`);
     if (named.length) params.push(JSON.stringify(named));
   }
+  if (effective.length) {
+    clauses.push(`${label} COLLATE NOCASE IN (SELECT value FROM json_each(?))`);
+    params.push(await categoryFilterValues(env, effective));
+  }
   if (q) {
     clauses.push("(t.name LIKE ? OR t.merchant_name LIKE ?)");   // LIKE is case-insensitive for ASCII
     params.push(`%${q}%`, `%${q}%`);
@@ -305,11 +319,13 @@ export async function transactions(env: Env, url: URL): Promise<Response> {
            a.type    AS account_type,
            a.subtype AS account_subtype,
            a.item_id,
-           i.institution_name
+           i.institution_name${includeCategories ? `, ${label} AS effective_category, ${recipient} AS zelle_recipient,
+           mc.category AS merchant_category, zc.category AS recipient_category` : ""}
     FROM ${trips.length ? `(SELECT DISTINCT transaction_id FROM trip_transactions WHERE trip_id IN (${marks(trips)}) AND state = 'confirmed') tl
           CROSS JOIN transactions t ON t.id = tl.transaction_id` : "transactions t"}
     JOIN accounts a ON a.id = t.account_id
     JOIN items i ON i.id = a.item_id
+    ${includeCategories ? categoryJoins(merchant, recipient) : ""}
     ${where}
     ORDER BY t.date DESC, t.id DESC
     LIMIT ?`;

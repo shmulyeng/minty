@@ -13,7 +13,7 @@ const recipients = "/transactions/zelle-recipients";
 
 beforeEach(async () => {
   await loadFixture();
-  await env.DB.batch(["merchant_categories", "category_budgets", "zelle_recipient_categories"].map(table => env.DB.prepare(`DELETE FROM ${table}`)));
+  await env.DB.batch(["merchant_categories", "category_budgets", "zelle_recipient_categories", "custom_categories"].map(table => env.DB.prepare(`DELETE FROM ${table}`)));
 });
 
 it("applies saved merchant categories to the whole date range, including refunds, without counting pending rows", async () => {
@@ -50,6 +50,30 @@ it("carries a budget forward, starts changes in the specified month, and reports
   expect((await getJson(`${budgets}?month=2026-11&category=Groceries`)).body.categories[0]).toMatchObject({ budget_cents: null, over_budget: null });
 });
 
+it("filters the dashboard by effective category and drills into the transactions behind a total", async () => {
+  await env.DB.prepare(`INSERT INTO transactions (owner, account_id, plaid_txn_id, amount_cents, currency, date, name, merchant_name, category, pending)
+    VALUES ('me', 10, 'refund-feed', -412, 'USD', '2026-09-21', 'Refund', 'Whole Foods Market', 'GENERAL_MERCHANDISE', 0),
+           ('me', 10, 'foreign-feed', 1000, 'EUR', '2026-09-21', 'Foreign', 'Whole Foods Market', 'FOOD_AND_DRINK', 0),
+           ('me', 10, 'pending-feed', 1000, 'USD', '2026-09-21', 'Pending', 'Whole Foods Market', 'FOOD_AND_DRINK', 1)`).run();
+  await put(merchants, { merchant: "Whole Foods Market", category: "Épicerie" });
+  expect((await getJson("/transactions/categories")).body).toContain("Épicerie");
+  const query = new URLSearchParams({ effective_category: "épicerie", tag: "groceries", account_id: "10", limit: "1" });
+  const { body: feed } = await getJson(`/transactions?${query}`);
+  expect(feed).toMatchObject([{ id: 100, category: "FOOD_AND_DRINK", effective_category: "Épicerie", merchant_category: "Épicerie" }]);
+  expect((await getJson("/transactions?effective_category=Food%20%26%20drink")).body).toEqual([]);
+
+  const drill = new URLSearchParams({ category: "épicerie", from: "2026-09-20", to: "2026-09-21", owner: "me" });
+  expect((await getJson(`/transactions/category-transactions?${drill}`)).body).toMatchObject({
+    count: 2, total_cents: 8000, more: false, transactions: [{ amount_cents: -412 }, { id: 100, account_name: "Sapphire" }],
+  });
+  drill.set("to", "2026-09-20");
+  expect((await getJson(`/transactions/category-transactions?${drill}`)).body).toMatchObject({ count: 1, total_cents: 8412 });
+
+  await put(merchants, { merchant: "Whole Foods Market", category: null });
+  expect((await getJson("/transactions/categories")).body).toContain("Épicerie");
+  expect((await getJson(`/transactions?${query}`)).body).toEqual([]);
+});
+
 it("uses distinct Zelle recipients across payment descriptions, totals, and budgets", async () => {
   await env.DB.prepare(`INSERT INTO transactions (owner, account_id, plaid_txn_id, amount_cents, currency, date, name, merchant_name, category, pending)
     VALUES ('me', 11, 'z1', 3500, 'USD', '2026-09-18', 'Zelle payment to Riley Fox Conf# 9802M', 'Zelle', 'TRANSFER_OUT', 0),
@@ -75,6 +99,9 @@ it("uses distinct Zelle recipients across payment descriptions, totals, and budg
     { category: "Childcare", cents: 7700 }, { category: "Rent", cents: 2900 },
     { category: "Retail", cents: 300 }, { category: "Other transfers", cents: 100 },
   ]));
+  expect((await getJson("/transactions?effective_category=Childcare&limit=1")).body).toMatchObject([
+    { zelle_recipient: "Riley Fox", effective_category: "Childcare", recipient_category: "Childcare" },
+  ]);
   await put(budgets, { category: "Childcare", month: "2026-09", budget_cents: 7000 });
   expect((await getJson(`${budgets}?month=2026-09&category=Childcare`)).body.categories[0]).toMatchObject({ spent_cents: 7700, over_budget: true });
   await put(recipients, { recipient: "RILEY FOX", category: null });

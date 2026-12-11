@@ -7,3 +7,10 @@
 .merchant-categories caption { text-align: left; font-weight: 650; padding-bottom: 6px; }
 .merchant-categories th, .merchant-categories td { padding: 6px; text-align: left; border-bottom: 1px solid var(--hairline); }
 .merchant-categories th:last-child, .merchant-categories td:last-child { text-align: right; }
+.txn-category { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
+.txn-category label { display: grid; gap: 4px; min-width: 0; max-width: 100%; font-size: 13px; }
+.txn-category select { max-width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 6px; }
+.txn-category-message { font-size: 13px; color: var(--muted); }
+.merchant-categories .cfa-catlink { text-align: left; }
+.merchant-categories [data-category-detail] { padding: 0; }
+.merchant-categories .ct-table { margin: 0; }

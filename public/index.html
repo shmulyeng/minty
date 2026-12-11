@@ -448,7 +448,7 @@
   .tagclear { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; padding: 4px; }
   .tagclear:disabled { color: var(--muted); cursor: default; }
   .tagopts { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; }
-  #tagMenu .tagopts { max-height: 210px; }                 /* tags and categories share the menu */
+  #tagMenu .tagopts { max-height: 210px; }
   #tagMenu .tagsec { padding: 8px 6px 2px; }
   .tagopts label { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer; font-size: 14px; }
   .tagopts label:hover { background: var(--row-hover); }
@@ -617,6 +617,7 @@
   .tagbtn::before { content: ""; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; background: var(--muted);
                                -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
   #tagBtn::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z'/%3E%3Ccircle cx='7.5' cy='7.5' r='1.5'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z'/%3E%3Ccircle cx='7.5' cy='7.5' r='1.5'/%3E%3C/svg%3E"); }
+  #catBtn::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='4' width='6' height='6' rx='1'/%3E%3Crect x='14' y='4' width='6' height='6' rx='1'/%3E%3Crect x='4' y='14' width='6' height='6' rx='1'/%3E%3Crect x='14' y='14' width='6' height='6' rx='1'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='4' y='4' width='6' height='6' rx='1'/%3E%3Crect x='14' y='4' width='6' height='6' rx='1'/%3E%3Crect x='4' y='14' width='6' height='6' rx='1'/%3E%3Crect x='14' y='14' width='6' height='6' rx='1'/%3E%3C/svg%3E"); }
   #bankBtn::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10h18L12 4 3 10zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10h18L12 4 3 10zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18'/%3E%3C/svg%3E"); }
   #acctBtn::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='5' width='19' height='14' rx='2'/%3E%3Cpath d='M2.5 10h19M6 15h4'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='5' width='19' height='14' rx='2'/%3E%3Cpath d='M2.5 10h19M6 15h4'/%3E%3C/svg%3E"); }
   #dateBtn::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15' rx='2'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15' rx='2'/%3E%3Cpath d='M3.5 10h17M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
@@ -624,6 +625,11 @@
   }
   .ministrip .tagmenu { position: fixed; top: var(--strip-bottom, 56px); left: 8px; right: 8px; min-width: 0; max-width: none; }
   .ministrip .tagopts { max-height: calc(100dvh - var(--strip-bottom, 56px) - 120px); }
+  @media (max-width: 360px) {
+    .ministrip .controls { gap: 4px; }
+    .ministrip #ownerSeg { min-width: 62px; }
+    .ministrip .tagpick, .ministrip .iosearch, .ministrip #q { min-width: 28px; }
+  }
 </style>
 <link rel="stylesheet" href="/abc.css" />
 <link rel="stylesheet" href="/bills.css" />
@@ -703,7 +709,15 @@
         <!-- Kos trips as labels (docs/trips.md §41): a nested group, folded until opened -->
         <button type="button" class="menutitle tagsec tripsec" id="tripToggle" aria-expanded="false" aria-controls="tripOpts" hidden title="Transactions in any of the ticked Kos trips"><span class="caret" aria-hidden="true">▸</span>Trips<span class="tripcount" id="tripCount"></span></button>
         <div class="tagopts tripopts" id="tripOpts" role="group" aria-label="Trips" hidden></div>
-        <div class="menutitle tagsec" title="Plaid's category for each transaction (CFA's corrections don't change it)">Categories</div>
+      </div>
+    </div>
+    <div class="tagpick" id="catPick">
+      <button type="button" class="tagbtn" id="catBtn" aria-label="Filter by category" aria-haspopup="true" aria-expanded="false" aria-controls="catMenu">All categories</button>
+      <div class="tagmenu" id="catMenu" hidden>
+        <div class="menuhead">
+          <span class="menutitle">Categories</span>
+          <button type="button" class="tagclear" id="catClear" disabled>Clear</button>
+        </div>
         <div class="tagopts" id="catOpts" role="group" aria-label="Categories"></div>
       </div>
     </div>
@@ -841,6 +855,18 @@
     <p id="categoryBudgetStatus" role="status"></p>
     <div id="categoryBudgetResults"></div>
   </details>
+</dialog>
+<dialog id="newTxnCategory" class="abc merchant-categories" aria-labelledby="newTxnCategoryTitle">
+  <div class="abc-top">
+    <header><h2 id="newTxnCategoryTitle">Add category</h2></header>
+    <form method="dialog" class="abc-close"><button aria-label="Cancel" title="Cancel">×</button></form>
+  </div>
+  <p id="newTxnCategorySubject"></p>
+  <form id="newTxnCategoryForm" class="mc-controls">
+    <label>Category name <input name="category" maxlength="64" required autofocus></label>
+    <button type="submit" class="pill">Create and assign</button>
+    <span id="newTxnCategoryStatus" role="status"></span>
+  </form>
 </dialog>
 <!-- SUB: sign-up bonuses, in a popup (public/sub.js, sub.css, sub-parse.js; screenshots on /sub-scan), from the ⋯ menu. /?sub opens it. -->
 <dialog id="sub" class="abc sub" aria-labelledby="subTitle" tabindex="-1">

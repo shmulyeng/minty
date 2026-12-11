@@ -140,7 +140,7 @@ describe("static pages", () => {
     expect(html).toMatch(/header\.append\(controls\)/);
     expect(html).toMatch(/header\.style\.minHeight = header\.offsetHeight/);           // the list doesn't jump
     // On phones the filters are icon buttons in the header and the strip alike.
-    for (const id of ["tagBtn", "bankBtn", "acctBtn", "dateBtn"]) expect(html).toContain(`  #${id}::before { -webkit-mask-image:`);
+    for (const id of ["tagBtn", "catBtn", "bankBtn", "acctBtn", "dateBtn"]) expect(html).toContain(`  #${id}::before { -webkit-mask-image:`);
   });
 
   it("transactions have swipe actions (swipe.js), and the same actions in an opened row", async () => {
@@ -254,11 +254,12 @@ describe("static pages", () => {
     expect(await fetchText("/reconcile.js")).toContain("function breakdown(rows, by, split");
   });
 
-  it("the Tags menu lists Plaid's categories too, and filters by them", async () => {
+  it("the Categories menu filters by the same category names shown in the feed", async () => {
     const { html } = await page("/");
+    expect(html).toContain('id="catBtn" aria-label="Filter by category"');
     expect(html).toContain('<div class="tagopts" id="catOpts" role="group" aria-label="Categories"></div>');
-    expect(html).toContain('for (const c of state.categories) p.append("category", c);');
-    expect(html).toContain('const PLAID_CATEGORIES = ["INCOME", "TRANSFER_IN"');
+    expect(html).toContain('for (const c of state.categories) p.append("effective_category", c);');
+    expect(html).toContain('fetch("/transactions/categories")');
   });
 
   it("a filter menu's Clear unticks its boxes too (a list that didn't change is set back, not redrawn)", async () => {

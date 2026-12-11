@@ -14,6 +14,7 @@ let current = new Map();           // plaid_txn_id -> txn object (for tag edits)
 let selecting = false;             // Select mode: rows have checkboxes, and the bar tags them all
 let selected = new Set();          // transaction ids (numbers) selected
 let allTags = [];
+let knownCategories = [];
 let offline = false;
 let refused = null;                    // the API refused this sign-in (403): its reason, shown instead of sample data
 
@@ -65,7 +66,8 @@ async function load(more = false) {
   if (state.start) p.set("start", state.start);
   if (state.end) p.set("end", state.end);
   for (const t of state.tags) p.append("tag", t);
-  for (const c of state.categories) p.append("category", c);
+  p.set("with_categories", "1");
+  for (const c of state.categories) p.append("effective_category", c);
   if (state.tags.length > 1 && state.tagMode === "all") p.set("tag_mode", "all");
   for (const id of state.banks) p.append("item_id", id);
   for (const id of state.accounts) p.append("account_id", id);
@@ -107,11 +109,12 @@ async function load(more = false) {
     offline = true; banner(true); hasMore = false;
     txns = SAMPLE.filter(t =>
       (state.owner === "all" || t.owner === state.owner) &&
-      matchesTags(t.tags || []) && (!state.categories.length || state.categories.includes(t.category || "OTHER")));
+      matchesTags(t.tags || []) && (!state.categories.length || state.categories.some(c => c.toLowerCase() === txnCategory(t).toLowerCase())));
     allTags = [...new Set(SAMPLE.flatMap(t => t.tags || []))].sort();
     populateTagFilter();
   }
   render(txns);
+  renderCategoryFilter();
 }
 
 async function refreshTags() {
@@ -134,14 +137,52 @@ function fillOpts(el, html) {
   for (const box of el.querySelectorAll("input[type=checkbox]")) box.checked = box.defaultChecked;
 }
 
-// Plaid's primary categories (personal_finance_category.primary): a fixed list, so the menu needn't
-// read every transaction to find which are in use; any other seen on the page is added. OTHER is
-// a transaction without one.
-const PLAID_CATEGORIES = ["INCOME", "TRANSFER_IN", "TRANSFER_OUT", "LOAN_PAYMENTS", "BANK_FEES", "ENTERTAINMENT", "FOOD_AND_DRINK", "GENERAL_MERCHANDISE",
-  "HOME_IMPROVEMENT", "MEDICAL", "PERSONAL_CARE", "GENERAL_SERVICES", "GOVERNMENT_AND_NON_PROFIT", "TRANSPORTATION", "TRAVEL", "RENT_AND_UTILITIES"];
+// Labels used by the offline preview before category names are available from the Worker.
 const CATEGORY_NAMES = { INCOME: "Income", TRANSFER_IN: "Transfers in", TRANSFER_OUT: "Transfers out", LOAN_PAYMENTS: "Loan & card payments", BANK_FEES: "Fees & credits",
   OTHER: "No category" };
 const categoryName = c => CATEGORY_NAMES[c] ?? catName(c);
+const txnCategory = t => t.effective_category ?? categoryName(t.category || "OTHER");
+
+function categoryNames() {
+  const names = [...state.categories, ...knownCategories, ...loaded.map(txnCategory)];
+  const first = new Map();
+  for (const name of names) if (!first.has(name.toLowerCase())) first.set(name.toLowerCase(), name);
+  return [...first.values()].sort((a, b) => a.localeCompare(b));
+}
+
+function categoryChoices(value, names = categoryNames()) {
+  const selected = value.toLowerCase();
+  const options = selected && !names.some(c => c.toLowerCase() === selected) ? [value, ...names] : names;
+  return `<option value="">Use default category</option>${options.map(c =>
+    `<option value="${escapeAttr(c)}"${c.toLowerCase() === selected ? " selected" : ""}>${escapeHtml(c)}</option>`).join("")}`;
+}
+
+function renderCategoryFilter() {
+  const opts = document.getElementById("catOpts");
+  const selected = new Set(state.categories.map(c => c.toLowerCase()));
+  fillOpts(opts, categoryNames().map(c => `<label><input type="checkbox" value="${escapeAttr(c)}" ${selected.has(c.toLowerCase()) ? "checked" : ""} />${escapeHtml(c)}</label>`).join(""));
+  const btn = document.getElementById("catBtn");
+  const n = state.categories.length;
+  btn.textContent = n === 1 ? state.categories[0] : n > 1 ? `${n} categories` : "All categories";
+  btn.setAttribute("aria-label", n ? `Filter by category, selected ${state.categories.join(", ")}` : "Filter by category");
+  btn.title = n ? state.categories.join(", ") : "Filter by category";
+  btn.classList.toggle("active", n > 0);
+  document.getElementById("catClear").disabled = n === 0;
+}
+
+async function refreshCategories() {
+  try {
+    const response = await fetch("/transactions/categories");
+    if (!response.ok) return;
+    knownCategories = await response.json();
+    const names = categoryNames();
+    renderCategoryFilter();
+    for (const select of document.querySelectorAll(".txn-category select")) {
+      select.innerHTML = categoryChoices(select.value, names);
+    }
+  } catch { /* existing options remain usable */ }
+}
+
 function populateTagFilter() {
   // Keep selected tags listed even if no transaction carries them any more, so they can be unticked.
   const names = [...new Set([...allTags, ...state.tags])].sort((a, b) => a.localeCompare(b));
@@ -150,11 +191,6 @@ function populateTagFilter() {
     : `<div class="none">No tags yet — use “+ tag” on a transaction.</div>`;
   const opts = document.getElementById("tagOpts");
   fillOpts(opts, html);
-  const seen = loaded.map(t => t.category).filter(c => c && !PLAID_CATEGORIES.includes(c));
-  const cats = [...new Set([...PLAID_CATEGORIES, ...seen, ...state.categories.filter(c => c !== "OTHER")])].sort((a, b) => categoryName(a).localeCompare(categoryName(b)));
-  const chtml = [...cats, "OTHER"].map(c => `<label><input type="checkbox" value="${escapeAttr(c)}" ${state.categories.includes(c) ? "checked" : ""} />${escapeHtml(categoryName(c))}</label>`).join("");
-  const copts = document.getElementById("catOpts");
-  fillOpts(copts, chtml);
   populateTripFilter();
   renderTagControls();
 }
@@ -189,17 +225,15 @@ function setTrips(ids) {
 }
 
 function renderTagControls() {
-  const n = state.tags.length, c = state.categories.length, k = state.trips.length;
+  const n = state.tags.length, k = state.trips.length;
   const btn = document.getElementById("tagBtn");
   const tagPart = !n ? "" : n === 1 ? state.tags[0] : `${n} tags · ${state.tagMode}`;
-  const catPart = !c ? "" : c === 1 ? categoryName(state.categories[0]) : `${c} categories`;
   const tripPart = !k ? "" : k === 1 ? `Trip: ${tripName(state.trips[0])}` : `${k} trips`;
-  btn.textContent = [tripPart, tagPart, catPart].filter(Boolean).join(" + ") || "All tags";
-  btn.title = [k ? `Trips (any): ${state.trips.map(tripName).join(", ")}` : "", n ? `Tags (${state.tagMode}): ${state.tags.join(", ")}` : "",
-    c ? `Categories: ${state.categories.map(categoryName).join(", ")}` : ""].filter(Boolean).join(" · ");
-  btn.classList.toggle("active", n + c + k > 0);
+  btn.textContent = [tripPart, tagPart].filter(Boolean).join(" + ") || "All tags";
+  btn.title = [k ? `Trips (any): ${state.trips.map(tripName).join(", ")}` : "", n ? `Tags (${state.tagMode}): ${state.tags.join(", ")}` : ""].filter(Boolean).join(" · ");
+  btn.classList.toggle("active", n + k > 0);
   for (const b of document.querySelectorAll("#tagMode button")) b.setAttribute("aria-pressed", b.dataset.mode === state.tagMode);
-  document.getElementById("tagClear").disabled = !(n + c + k);
+  document.getElementById("tagClear").disabled = !(n + k);
 }
 
 // --- bank filter: linked bank logins (Plaid Items), grouped by person -------------------------
@@ -460,7 +494,7 @@ function txnHTML(t) {
   // name each row's person only when there's more than one (or it's someone since removed)
   const meta = USERS.length > 1 || !USERS.some(u => u.key === t.owner) ? [`<span>${escapeHtml(labelOf(t.owner))}</span>`] : [];
   if (t.account_owner) meta.push(`<span title="Card member">${escapeHtml(t.account_owner)}</span>`);
-  if (t.category) meta.push(`<span>${escapeHtml(titleCase(t.category))}</span>`);
+  if (t.effective_category || t.category) meta.push(`<span>${escapeHtml(txnCategory(t))}</span>`);
   if (t.pending) meta.push(`<span class="chip pending">Pending</span>`);
   return `
     <div class="txn ${isOpen ? "open" : ""}${selecting && selected.has(t.id) ? " selected" : ""}" data-txnid="${escapeAttr(t.plaid_txn_id)}">
@@ -481,7 +515,15 @@ function txnHTML(t) {
 const BUCKET_CHOICES = [["", "Minty decides"], ["spend", "Spending"], ["saving", "Saving"], ["transfer", "A transfer"], ["debt", "A debt payment"], ["income", "Income"]];
 function actionsHTML(t) {
   const merchant = t.merchant_name || t.name || "";
+  const subject = t.zelle_recipient ? `Zelle recipient ${t.zelle_recipient}` : merchant.trim();
+  const assigned = t.zelle_recipient ? t.recipient_category : t.merchant_category;
   return `
+    ${subject && !offline ? `<form class="txn-category">
+      <label>Category for ${escapeHtml(subject)}<select name="category">${categoryChoices(assigned ?? "")}</select></label>
+      <button type="submit" class="pill">Save category</button>
+      <button type="button" class="pill" data-new-category>Add category</button>
+      <span class="txn-category-message" role="status"></span>
+    </form>` : ""}
     <div class="txnacts">
       <button type="button" class="pill" data-act="tag">Tag</button>
       <button type="button" class="pill" data-act="similar" title="Show every transaction like this one">Similar</button>
@@ -1125,7 +1167,7 @@ document.addEventListener("keydown", e => {
 });
 // Filter dropdowns (tags, banks, cards & accounts): opening one closes the others; a click
 // outside or Escape closes them.
-const DROPDOWNS = [["tagPick", "tagBtn", "tagMenu"], ["bankPick", "bankBtn", "bankMenu"], ["acctPick", "acctBtn", "acctMenu"], ["datePick", "dateBtn", "dateMenu"]]
+const DROPDOWNS = [["tagPick", "tagBtn", "tagMenu"], ["bankPick", "bankBtn", "bankMenu"], ["acctPick", "acctBtn", "acctMenu"], ["datePick", "dateBtn", "dateMenu"], ["catPick", "catBtn", "catMenu"]]
   .map(([pick, btn, menu]) => ({ pick: document.getElementById(pick), btn: document.getElementById(btn), menu: document.getElementById(menu) }));
 function setDropdown(d, open) {
   const was = !d.menu.hidden;
@@ -1262,7 +1304,7 @@ document.getElementById("tagMode").addEventListener("click", e => {
   state.tagMode = b.dataset.mode; renderTagControls();
   if (state.tags.length > 1) load();
 });
-document.getElementById("tagClear").addEventListener("click", () => { state.categories = []; state.trips = []; setTags([]); });
+document.getElementById("tagClear").addEventListener("click", () => { state.trips = []; setTags([]); });
 // the Trips group: folded until opened; ticking trips narrows to any of them
 document.getElementById("tripToggle").addEventListener("click", () => {
   const b = document.getElementById("tripToggle"), open = b.getAttribute("aria-expanded") !== "true";
@@ -1274,8 +1316,9 @@ document.getElementById("tripOpts").addEventListener("change", () => {
 });
 document.getElementById("catOpts").addEventListener("change", () => {
   state.categories = [...document.querySelectorAll("#catOpts input:checked")].map(b => b.value);
-  renderTagControls(); load();
+  renderCategoryFilter(); load();
 });
+document.getElementById("catClear").addEventListener("click", () => { state.categories = []; renderCategoryFilter(); load(); });
 // bank filter
 document.getElementById("bankOpts").addEventListener("change", () => {
   state.banks = [...document.querySelectorAll("#bankOpts input:checked")].map(b => Number(b.value));
@@ -1729,6 +1772,6 @@ document.getElementById("selTripRemove").addEventListener("change", e => {
   if (v) tripLink(Number(v), "remove", n => `Took ${n.toLocaleString()} out of “${tripName(v)}”.`);
 });
 
-loadUsers().then(() => { loadItems(); loadAccounts(); loadTrips(); load(); loadSummary(); loadHealth(); checkSync(false); });
+loadUsers().then(() => { loadItems(); loadAccounts(); loadTrips(); refreshCategories(); load(); loadSummary(); loadHealth(); checkSync(false); });
 setInterval(() => { if (!document.hidden && !syncBtn.classList.contains("syncing")) checkSync(false); }, 10 * 60 * 1000);   // keep "Last synced" current
 setInterval(() => { if (!document.hidden) loadHealth(); }, 5 * 60 * 1000);   // downloads move every 10 minutes
