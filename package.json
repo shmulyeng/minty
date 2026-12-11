@@ -17,7 +17,9 @@
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
-    "jose": "^6.2.12"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "jose": "^6.2.12",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.22.0",

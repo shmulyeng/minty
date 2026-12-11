@@ -5,7 +5,7 @@
 // counts among other assets, and US dollars only. "Without home" leaves out the home and the
 // mortgages and home equity loans against it. Manual accounts are added, updated and removed here;
 // any account's holders and beneficiary are set here. A native <dialog> in ABC's frame.
-// Data: GET /users, GET /accounts?view=all&manual=1&members=0.
+// Data: GET /users and GET /accounts with the selected balance month.
 (function () {
   const dialog = document.getElementById("accounts");
   if (!dialog) return;
@@ -42,10 +42,12 @@
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const day = d => d ? `${MON[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}` : "";
   const ago = d => Math.round((Date.parse(localDay()) - Date.parse(d)) / 864e5);
+  const currentMonth = () => new Date().toISOString().slice(0, 7);
   const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
                   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window: not remembered */ } } };
 
   let users = [], accounts = null, person = "all", wide = false, noHome = store.get("minty.accounts.nohome") === "1", editing = null, err = "";
+  let month = currentMonth(), requestId = 0;
 
   async function api(method, path, body) {
     const r = await fetch(path, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -53,13 +55,16 @@
     if (!r.ok) throw new Error(d.detail || `${r.status}`);
     return d;
   }
-  async function load() {
+  async function load(selected = month) {
+    const id = ++requestId;
     try {
-      const [u, a] = await Promise.all([api("GET", "/users"), api("GET", "/accounts?view=all&manual=1&members=0")]);
-      users = u; accounts = a;
+      const [u, a] = await Promise.all([api("GET", "/users"), api("GET", `/accounts?view=all&manual=1&members=0&balance_month=${encodeURIComponent(selected)}`)]);
+      if (id !== requestId) return;
+      users = u; accounts = a; month = selected; err = "";
     } catch (e) {
-      main.innerHTML = `<div class="abc-msg abc-err">Couldn't load accounts: ${esc(e.message)}</div>`;
-      return;
+      if (id !== requestId) return;
+      err = `Couldn't load accounts: ${e.message}`;
+      if (!accounts) { main.innerHTML = `<div class="abc-msg abc-err">${esc(err)}</div>`; return; }
     }
     render();
   }
@@ -71,20 +76,36 @@
   const mine = a => person === "all" || a.owner === person || (wide && ((a.holders || []).includes(person) || a.beneficiary?.key === person));
   /** Whether account a adds to the totals shown: counted in net worth, the person's own, and with or without the home. */
   const counted = a => !!a.in_net_worth && !a.left_out && (person === "all" || a.owner === person) && !(noHome && (isHome(a) || isHomeDebt(a)));
-  const signed = a => (isDebt(a) ? -1 : 1) * (a.balance_current ?? 0);
+  const ending = a => month === currentMonth() ? a.balance_current : a.balance_closing?.balance;
+  const endingLabel = () => month === currentMonth() ? "Now" : "Month end";
+  const amount = (value, currency) => value == null ? "—" : money(value, currency);
+
+  function total(list, value, net = false) {
+    let cents = 0, known = 0;
+    for (const a of list) {
+      const balance = value(a);
+      if (balance == null) continue;
+      known++;
+      cents += Math.round(balance * 100) * (net && isDebt(a) ? -1 : 1);
+    }
+    const missing = list.length - known;
+    return `<span class="num">${esc(amount(known ? cents / 100 : null))}</span>${missing ? `<small>${missing} missing</small>` : ""}`;
+  }
 
   function render() {
     if (!accounts) return;
     const shown = accounts.filter(mine);
     const hasHome = accounts.some(a => isHome(a) || isHomeDebt(a));
     const hasRel = accounts.some(a => (a.holders || []).length || a.beneficiary);
-    const worth = shown.filter(counted).reduce((t, a) => t + signed(a), 0);
+    const included = shown.filter(counted);
     const foreign = shown.filter(a => (a.currency || "USD").toUpperCase() !== "USD");
     const seg = (cls, opts, cur) => `<div class="segpill acc-seg ${cls}" role="group">${opts.map(([k, l]) =>
       `<button type="button" data-v="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join("")}</div>`;
-    let html = `<div class="acc-top">
+    let html = `<form class="acc-period"><label>Balance month <input name="month" type="month" value="${month}" max="${currentMonth()}" required></label>
+      <button type="submit" class="pill">Show month</button></form><div class="acc-top">
       <div><div class="acc-worth-label">${noHome ? "Net worth without home" : "Net worth"}${person !== "all" ? ` · ${esc(label(person))}` : ""}</div>
-        <div class="acc-worth num">${esc(money(worth))}</div>
+        <div class="acc-worth"><div><small>Month start</small>${total(included, a => a.balance_opening?.balance, true)}</div>
+          <div><small>${endingLabel()}</small>${total(included, ending, true)}</div></div>
         ${foreign.length ? `<div class="acc-note">${foreign.length} account${foreign.length === 1 ? "" : "s"} in another currency (${esc([...new Set(foreign.map(a => a.currency))].join(", "))}) not included.</div>` : ""}</div>
       <div class="acc-ctls">
         ${users.length > 1 ? seg("acc-person", [["all", "Combined"], ...users.map(u => [u.key, u.label])], person) : ""}
@@ -95,14 +116,15 @@
     for (const [g, title] of GROUPS) {
       const list = shown.filter(a => groupOf(a) === g);
       if (!list.length) continue;
-      const total = list.filter(counted).reduce((t, a) => t + (a.balance_current ?? 0), 0);
-      html += `<section class="acc-group"><h3>${esc(title)}<span class="num">${list.some(counted) ? esc(money(total)) : ""}</span></h3>
+      const members = list.filter(counted);
+      html += `<section class="acc-group"><h3>${esc(title)}</h3>${members.length ? `<div class="acc-group-total">
+        <span>Month start ${total(members, a => a.balance_opening?.balance)}</span><span>${endingLabel()} ${total(members, ending)}</span></div>` : ""}
         <ul>${list.map(row).join("")}</ul></section>`;
     }
     if (!shown.length) html += `<p class="acc-empty">No accounts${person !== "all" ? ` for ${esc(label(person))}` : ""} yet.</p>`;
     html += editing === "new" ? form(null) : `<button type="button" class="pill acc-add">+ Add an account by hand</button>`;
     html += `<p class="acc-fine">Net worth counts cash, investments, retirement and a home, less cards and loans, in US dollars.
-      Other assets such as a vehicle show their value but aren't counted. Balances entered by hand are as of the date you give.</p>`;
+      Historical balances use the latest recorded value before each UTC month boundary. A dash means no balance is available.</p>`;
     main.innerHTML = html;
   }
 
@@ -110,15 +132,17 @@
     const why = a.left_out ? "left out" : !a.in_net_worth ? ((a.currency || "USD").toUpperCase() !== "USD" ? `not in totals (${a.currency})` : "not in net worth")
       : noHome && (isHome(a) || isHomeDebt(a)) ? "not in Without home" : person !== "all" && a.owner !== person ? (a.beneficiary?.key === person ? `for ${label(person)}` : "held") : "";
     const rel = [(a.holders || []).length ? `Held by ${names(a.holders)}` : "", a.beneficiary ? `For ${forWhom(a.beneficiary)}` : ""].filter(Boolean).join(" · ");
-    const when = a.is_manual ? (a.balance_as_of ? `as of ${day(a.balance_as_of)}` : "") : a.updated_at ? `updated ${day(a.updated_at.slice(0, 10))}` : "";
-    const stale = a.is_manual && a.balance_as_of && ago(a.balance_as_of) > STALE_DAYS;
-    const bal = a.balance_current === null || a.balance_current === undefined ? "—" : money(a.balance_current, a.currency);
+    const live = month === currentMonth();
+    const asOf = live ? (a.is_manual ? a.balance_as_of : a.updated_at?.slice(0, 10)) : a.balance_closing?.date;
+    const stale = live && a.is_manual && asOf && ago(asOf) > STALE_DAYS;
+    const reading = (label, value, date, old = false) => `<span class="acc-reading"><small>${label}</small>
+      <span class="acc-bal num">${esc(amount(value, a.currency))}</span>${date ? `<small${old ? ' class="acc-stale"' : ""}>${esc(day(date))}</small>` : ""}</span>`;
     return `<li class="acc-row${why ? " acc-muted" : ""}" data-id="${a.id}">
       <button type="button" class="acc-open" aria-expanded="${editing === a.id}">
         <span class="acc-name">${esc(a.name || kindLabel(a.type, a.subtype))}${a.mask ? ` <span class="acc-mask">••${esc(a.mask)}</span>` : ""}</span>
-        <span class="acc-bal num">${esc(bal)}</span>
-        <span class="acc-meta">${esc(a.is_manual ? (a.bank || "Entered by hand") : (a.bank || "A bank"))}${users.length > 1 ? ` · ${esc(label(a.owner))}` : ""} · ${esc(kindLabel(a.type, a.subtype))}${rel ? ` · ${esc(rel)}` : ""}</span>
-        <span class="acc-when${stale ? " acc-stale" : ""}">${esc(when)}${stale ? ` · ${Math.round(ago(a.balance_as_of) / 30)} months old` : ""}${why ? ` · ${esc(why)}` : ""}</span>
+        <span class="acc-readings">${reading("Month start", a.balance_opening?.balance, a.balance_opening?.date)}
+          ${reading(endingLabel(), ending(a), asOf, stale)}</span>
+        <span class="acc-meta">${esc(a.is_manual ? (a.bank || "Entered by hand") : (a.bank || "A bank"))}${users.length > 1 ? ` · ${esc(label(a.owner))}` : ""} · ${esc(kindLabel(a.type, a.subtype))}${rel ? ` · ${esc(rel)}` : ""}${why ? ` · ${esc(why)}` : ""}</span>
       </button>${editing === a.id ? form(a) : ""}</li>`;
   }
 
@@ -207,11 +231,18 @@
       f.querySelector(".acc-ballabel").textContent = debt ? "Amount owed" : "Value";
     }
   });
-  main.addEventListener("submit", e => { e.preventDefault(); save(e.target); });
+  main.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (e.target.matches(".acc-period")) {
+      editing = null;
+      await load(e.target.elements.month.value);
+      main.querySelector('.acc-period [name="month"]')?.focus();
+    } else await save(e.target);
+  });
 
   async function open() {
     if (!dialog.open) dialog.showModal();
-    await load();
+    await load(currentMonth());
   }
   document.addEventListener("click", e => {
     if (e.target.closest("[data-open-accounts]")) { e.preventDefault(); open(); }

@@ -434,7 +434,7 @@ describe("connect page Link sessions (docs/security-plan.md, step 3)", () => {
 describe("device lock (public/lock.js)", () => {
   it.each(["/", "/connect", "/add-user"])("%s loads the lock render-blocking at the end of <head>, after the page's colours", async (path) => {
     const { html } = await page(path);
-    expect(html).toContain('<link rel="stylesheet" href="/lock.css" />\n<script src="/lock.js"></script>\n</head>');
+    expect(html.replaceAll("\r\n", "\n")).toContain('<link rel="stylesheet" href="/lock.css" />\n<script src="/lock.js"></script>\n</head>');
     expect(html.indexOf("/lock.js")).toBeGreaterThan(html.indexOf("</style>"));
   });
 
@@ -534,7 +534,8 @@ describe("security headers (docs/security-plan.md, step 4)", () => {
   it("the headers file isn't served, and every moved script is in the service worker's shell", async () => {
     expect((await raw("/_headers")).status).toBe(404);
     const sw = await (await raw("/sw.js")).text();
-    expect(sw).toContain('const CACHE = "minty-v11";');                          // installed apps refresh their copy once (v3: Bills)
+    expect(sw).toContain('const CACHE = "minty-v12";');
+    expect(sw).toContain('"/categories.js", "/categories.css"');
     for (const src of MOVED_SCRIPTS) expect(sw, src).toContain(`"${src}"`);
   });
 });

@@ -64,7 +64,8 @@ describe("the guard: Plaid's bank queries skip the manual bank rows", () => {
 
   it("every query over items says PLAID_ITEM, or is listed as meaning every row", () => {
     const unguarded: string[] = [];
-    for (const [file, src] of Object.entries(sources)) {
+    for (const [file, raw] of Object.entries(sources)) {
+      const src = raw.replaceAll("\r\n", "\n");
       for (const m of src.matchAll(/(?:FROM|JOIN)\s+items\b/g)) {
         const at = m.index!;
         // the SQL string around it: back to its opening quote, on to its closing one

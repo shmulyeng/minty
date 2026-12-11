@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { LEFT_OUT } from "../accounts";
+import { zelleRecipient } from "../zelle";
 
 /** CFA, the Complete financial audit (docs/cfa.md), phase C1: what the audit's charts read, kept
  * by the hourly cron, never on a request.
@@ -71,11 +72,12 @@ export async function accountMaps(env: Env): Promise<[string, string, string, st
 /** The bucket of each posted transaction from ?1 (a date) on: id, owner, month, bucket, category,
  * amount_cents. ?2 to ?5 come from accountMaps. Left out: the accounts in ?4 and the transactions
  * in ?5 (both looked up in a bound JSON object: no read per transaction). */
-export const CLASSIFIED = `
+const classified = (includeRecipient = false) => `
   WITH t AS (
     SELECT t.id, t.owner, t.date, t.amount_cents AS amt, coalesce(nullif(t.category, ''), 'OTHER') AS category,
            ${TYPE("t.account_id")} AS atype, ${SAVING("t.account_id")} AS self_saving,
            upper(coalesce(nullif(t.merchant_name, ''), t.name, '')) AS merchant, coalesce(nullif(t.merchant_name, ''), t.name) AS label,
+           ${includeRecipient ? `${zelleRecipient("t.name", "t.merchant_name", "t.amount_cents")} AS zelle_recipient,` : ""}
            (SELECT p.account_id FROM transactions p
              WHERE p.amount_cents = -t.amount_cents AND p.date BETWEEN date(t.date, '-3 days') AND date(t.date, '+3 days')
                AND p.account_id <> t.account_id AND p.pending = 0
@@ -86,6 +88,7 @@ export const CLASSIFIED = `
       AND json_extract(?5, '$."' || t.id || '"') IS NULL
   )
   SELECT t.id, t.owner, t.date, substr(t.date, 1, 7) AS month, t.merchant, t.label, t.amt AS amount_cents,
+    ${includeRecipient ? "t.zelle_recipient," : ""}
     CASE WHEN t.amt < 0 AND t.category = 'BANK_FEES' THEN 'CREDITS'
          WHEN t.amt > 0 AND t.category = 'BANK_FEES' AND upper(t.label) LIKE '%INTEREST%' THEN 'INTEREST'
          ELSE t.category END AS category,
@@ -102,6 +105,7 @@ export const CLASSIFIED = `
     END AS bucket
   FROM t
   LEFT JOIN bucket_overrides o ON o.merchant = t.merchant`;
+export const CLASSIFIED = classified();
 
 /** The transactions behind a figure: posted ones in [?6, ?7] whose source category is in ?8 (a JSON
  * list; through idx_txn_category_date, so only those rows are read), bucketed as CLASSIFIED does,
@@ -109,7 +113,10 @@ export const CLASSIFIED = `
 export const CATEGORY_ROWS = CLASSIFIED.replace("t.date >= ?1", "t.date >= ?6 AND t.date <= ?7 AND t.category IN (SELECT value FROM json_each(?8)) AND ?1 IS NOT NULL");
 /** Posted transactions in [?6, ?7], bucketed as CLASSIFIED does, left-out ones skipped: the 1M
  * range's days (by the date index, so only the range's rows are read). */
-export const RANGE_ROWS = CLASSIFIED.replace("t.date >= ?1", "t.date >= ?6 AND t.date <= ?7 AND ?1 IS NOT NULL");
+const rangeRows = (query: string) => query.replace("t.date >= ?1", "t.date >= ?6 AND t.date <= ?7 AND ?1 IS NOT NULL");
+export const RANGE_ROWS = rangeRows(CLASSIFIED);
+export const USD_CATEGORY_ROWS = rangeRows(classified(true))
+  .replace("WHERE t.pending = 0", "WHERE t.pending = 0 AND upper(coalesce(t.currency, 'USD')) = 'USD'");
 
 // The left-out transactions themselves, bucketed (the dashboard's "Left out" view): the ones with a
 // left-out tag (?8, their ids, each a primary-key lookup), or on a left-out account (?8, the
@@ -324,8 +331,12 @@ const NET_WORTH_REBUILD = [
    FROM v GROUP BY date, owner`,
 ];
 
-// Older than a year, a snapshot a week (Sundays) is enough for a trend.
-const THIN = "DELETE FROM balance_snapshots WHERE date < date('now', '-365 days') AND strftime('%w', date) <> '0'";
+// Keep Sundays for the trend and the last known balance in each month for monthly comparisons.
+const THIN = `DELETE FROM balance_snapshots AS old
+  WHERE old.date < date('now', '-365 days') AND strftime('%w', old.date) <> '0'
+    AND (old.current_cents IS NULL OR EXISTS (SELECT 1 FROM balance_snapshots s
+      WHERE s.account_id = old.account_id AND s.date > old.date
+        AND s.date < date(old.date, 'start of month', '+1 month') AND s.current_cents IS NOT NULL))`;
 
 /** The hourly cron's step: today's balances; once a day (the first run after midnight UTC), thins old ones. */
 export async function snapshotBalances(env: Env, now = new Date()): Promise<number> {

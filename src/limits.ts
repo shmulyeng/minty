@@ -52,7 +52,7 @@ export async function rateLimited(env: Env, email: string, method: string, url: 
 
 /** Routes whose reads grow with the number of transactions: refused once the day's budget is spent. */
 export const isHeavyRead = (method: string, url: URL) =>
-  method === "GET" && (["/transactions", "/accounts", "/benefits", "/bills", "/audit/transactions", "/audit/daily", "/audit/left-out"].includes(url.pathname)
+  method === "GET" && (["/transactions", "/transactions/merchants", "/transactions/zelle-recipients", "/transactions/category-totals", "/transactions/category-budgets", "/accounts", "/benefits", "/bills", "/audit/transactions", "/audit/daily", "/audit/left-out"].includes(url.pathname)
     || /^\/trips\/\d+\/suggestions$/.test(url.pathname));         // Kos: each booking's price band, over the household's history
 
 /** READ_BUDGET_PER_DAY: unset or blank = the default; "0" = no budget; anything that isn't a whole

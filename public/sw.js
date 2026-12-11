@@ -2,8 +2,8 @@
 // It caches only Minty's own static files (pages, styles, scripts, icons), network first so
 // updates land at once. API responses (transactions, balances, everything with data) are
 // never touched or cached: they always go to the network, behind Cloudflare Access.
-const CACHE = "minty-v11";            // v11: SUB (sub.js, sub.css, sub-parse.js)
-const SHELL = ["/", "/connect", "/add-user", "/theme.js", "/app.js", "/connect.js", "/add-user.js", "/abc.js", "/abc.css", "/bills.js", "/bills.css", "/bam.js", "/bam.css", "/cfa.js", "/cfa.css", "/charts.js", "/charts.css", "/egg.js", "/egg.css", "/accounts.js", "/accounts.css", "/sub.js", "/sub.css", "/sub-parse.js", "/swipe.js", "/reconcile.js", "/lock.js", "/lock.css",
+const CACHE = "minty-v12";            // Accounts monthly balances and merchant categories
+const SHELL = ["/", "/connect", "/add-user", "/theme.js", "/app.js", "/connect.js", "/add-user.js", "/abc.js", "/abc.css", "/bills.js", "/bills.css", "/bam.js", "/bam.css", "/cfa.js", "/cfa.css", "/charts.js", "/charts.css", "/egg.js", "/egg.css", "/accounts.js", "/accounts.css", "/categories.js", "/categories.css", "/sub.js", "/sub.css", "/sub-parse.js", "/swipe.js", "/reconcile.js", "/lock.js", "/lock.css",
                "/manifest.webmanifest", "/favicon.svg",
                "/favicon-32.png", "/apple-touch-icon.png", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png"];
 const isShell = (url) => url.origin === self.location.origin && SHELL.includes(url.pathname);

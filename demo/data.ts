@@ -171,6 +171,7 @@ export function generate(now = new Date(), owners: DemoOwners = { alex: "alex", 
   add(checking, daysAgo(33), 1500, "Transfer to Ally Savings", null, "TRANSFER_OUT");
   add(savings, daysAgo(32), -1500, "Transfer from Chase Checking", null, "TRANSFER_IN");
   add(checking, daysAgo(9), -64, "Zelle from Riley", null, "TRANSFER_IN", { tags: ["reimbursable"] });
+  add(checking, daysAgo(8), 48, "Zelle payment to Riley Conf# A42", "Zelle", "TRANSFER_OUT");
 
   // --- Card credits, this year and last, so ABC shows used, partly used, open and tick-box ones.
   const cur = { y: Y, m: M };
@@ -348,6 +349,15 @@ export function generate(now = new Date(), owners: DemoOwners = { alex: "alex", 
       }
     });
   });
+
+  // Month-end readings for the demo's linked cash and credit accounts.
+  for (const a of accounts) {
+    if (a.is_manual || (a.type !== "depository" && a.type !== "credit")) continue;
+    for (let m = 0; m < 5; m++) {
+      const variation = 1 + Math.sin(Number(a.id) + m * 0.8) * 0.08;
+      snapshots.push({ account_id: a.id, date: iso(Y, M - m, 0), current_cents: Math.round(Number(a.balance_current_cents) * variation) });
+    }
+  }
 
   // CFA: net worth by day for each person, drifting towards today's balances (today's row comes
   // from the demo's own snapshot of the accounts).

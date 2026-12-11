@@ -154,12 +154,12 @@ describe("balance snapshots", () => {
     expect(rows).toEqual([{ account_id: acct.checking, current_cents: 99000 }]);
   });
 
-  it("older than a year, only Sundays are kept (thinned in the first run after midnight UTC)", async () => {
+  it("keeps Sundays and the last recorded balance of each old month", async () => {
     const ins = db.prepare("INSERT INTO balance_snapshots (account_id, date, current_cents) VALUES (?, ?, 1)");
     await db.batch(["2025-01-05", "2025-01-06", "2025-01-07"].map((d) => ins.bind(acct.checking, d)));   // a Sunday, then Monday and Tuesday
     await snapshotBalances(E, new Date("2026-10-16T00:17:00Z"));
     const kept = (await db.prepare("SELECT date FROM balance_snapshots WHERE account_id = ? AND date < '2026-01-01'").bind(acct.checking).all()).results;
-    expect(kept).toEqual([{ date: "2025-01-05" }]);
+    expect(kept).toEqual([{ date: "2025-01-05" }, { date: "2025-01-07" }]);
   });
 });
 

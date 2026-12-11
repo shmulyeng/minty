@@ -631,6 +631,7 @@
 <link rel="stylesheet" href="/cfa.css" />
 <link rel="stylesheet" href="/egg.css" />
 <link rel="stylesheet" href="/accounts.css" />
+<link rel="stylesheet" href="/categories.css" />
 <link rel="stylesheet" href="/sub.css" />
 <link rel="stylesheet" href="/charts.css" />
 <link rel="stylesheet" href="/lock.css" />
@@ -663,6 +664,7 @@
           <button type="button" data-open-bills title="Card statements and your bills, by due date">Bills<small>Card statements and your bills, by due date</small></button>
           <button type="button" data-open-cfa title="Complete financial audit: cash flow, spending, recurring charges, net worth">CFA<small>Complete financial audit: cash flow, spending, recurring charges, net worth</small></button>
           <button type="button" data-open-accounts title="Every account, linked or entered by hand, with net worth">Accounts<small>Every account, linked or entered by hand, with net worth</small></button>
+          <button type="button" data-open-categories>Merchant categories<small>Set merchant categories and see spending totals</small></button>
           <a href="/kos/" title="Kos: your trips, flights and their map">Kos<small>Your trips, flights and their map</small></a>
           <button type="button" data-open-sub title="Sign-up bonuses: what's left to do, the payout, and how long to keep the account open">SUB<small>Sign-up bonuses: what's left to do, the payout, and how long to keep the account open</small></button>
           <a class="phoneonly" href="/connect" title="Link a bank, card or retirement account">+ Add account<small>Link a bank, card or retirement account</small></a>
@@ -799,6 +801,47 @@
   </div>
   <div id="accountsMain"></div>
 </dialog>
+<dialog id="merchantCategories" class="abc merchant-categories" aria-labelledby="merchantCategoriesTitle">
+  <div class="abc-top">
+    <header><h2 id="merchantCategoriesTitle">Merchant categories</h2></header>
+    <form method="dialog" class="abc-close"><button aria-label="Close" title="Close">×</button></form>
+  </div>
+  <details>
+    <summary>Assign a category</summary>
+    <form id="merchantSearch" class="mc-controls">
+      <label>Find by <select name="kind"><option value="merchant">Merchant</option><option value="recipient">Zelle recipient</option></select></label>
+      <label>Name <input name="q" type="search" maxlength="200"></label>
+      <button class="pill" type="submit">Find</button>
+    </form>
+    <div id="merchantMatches" aria-live="polite"></div>
+  </details>
+  <h3>Spending totals</h3>
+  <form id="merchantReport" class="mc-controls">
+    <label>From <input name="from" type="date" required></label>
+    <label>Through <input name="to" type="date" required></label>
+    <label>Group by <select name="group"><option value="range">Date range</option><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>
+    <button class="pill" type="submit">Show totals</button>
+  </form>
+  <p class="mc-note">Posted spending in USD, after refunds. Weeks start on Monday. Only dates within the selected range are counted.</p>
+  <p id="merchantReportStatus" class="mc-note" role="status"></p>
+  <div id="merchantTotals"></div>
+  <details id="categoryBudgetPanel">
+    <summary>Monthly category budgets</summary>
+    <form id="categoryBudgetMonth" class="mc-controls">
+      <label>Month <input name="month" type="month" required></label>
+      <button type="submit" class="pill">Check budgets</button>
+    </form>
+    <form id="categoryBudgetEdit" class="mc-controls">
+      <label>Category <input name="category" list="budgetCategoryNames" maxlength="64" required></label>
+      <datalist id="budgetCategoryNames"></datalist>
+      <label>Budget in USD <input name="amount" type="number" min="0" step="0.01" placeholder="No budget"></label>
+      <button type="submit" class="pill">Save budget</button>
+    </form>
+    <p class="mc-note">Household budgets repeat from the selected month. Save an empty amount to end a budget from that month.</p>
+    <p id="categoryBudgetStatus" role="status"></p>
+    <div id="categoryBudgetResults"></div>
+  </details>
+</dialog>
 <!-- SUB: sign-up bonuses, in a popup (public/sub.js, sub.css, sub-parse.js; screenshots on /sub-scan), from the ⋯ menu. /?sub opens it. -->
 <dialog id="sub" class="abc sub" aria-labelledby="subTitle" tabindex="-1">
   <div class="abc-top">
@@ -883,6 +926,7 @@
 <script src="/cfa.js" defer></script>
 <script src="/egg.js" defer></script>
 <script src="/accounts.js" defer></script>
+<script src="/categories.js" defer></script>
 <script src="/sub.js" defer></script>
 </body>
 </html>

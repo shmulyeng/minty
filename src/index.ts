@@ -4,6 +4,7 @@ import { ConfigError, loadConfig, type Config } from "./config";
 import { HttpError, MAX_BODY_BYTES, bodyTooLarge, json, unprocessable } from "./http";
 import { COUNT_ABOVE_ROWS, budgetRefusal, countingDb, isHeavyRead, pruneReadCounts, rateLimited, recordReads } from "./limits";
 import * as data from "./routes/data";
+import * as categories from "./routes/categories";
 import * as abc from "./routes/benefits";
 import * as syncReq from "./routes/syncrequest";
 import * as link from "./routes/link";
@@ -48,6 +49,13 @@ const ROUTES: Array<[method: string, path: RegExp, handler: Handler]> = [
   ["GET", /^\/accounts$/, ({ env, url }) => data.accounts(env, url)],
   ["GET", /^\/capacity$/, ({ env, config }) => data.capacity(env, config)],
   ["GET", /^\/transactions$/, ({ env, url }) => data.transactions(env, url)],
+  ["GET", /^\/transactions\/merchants$/, ({ env, url }) => categories.merchants(env, url)],
+  ["PUT", /^\/transactions\/merchants$/, ({ env, request }) => categories.setMerchantCategory(env, request)],
+  ["GET", /^\/transactions\/zelle-recipients$/, ({ env, url }) => categories.zelleRecipients(env, url)],
+  ["PUT", /^\/transactions\/zelle-recipients$/, ({ env, request }) => categories.setZelleCategory(env, request)],
+  ["GET", /^\/transactions\/category-totals$/, ({ env, config, url }) => categories.categoryTotals(env, config, url)],
+  ["GET", /^\/transactions\/category-budgets$/, ({ env, url }) => categories.categoryBudgets(env, url)],
+  ["PUT", /^\/transactions\/category-budgets$/, ({ env, request }) => categories.setCategoryBudget(env, request)],
   ["GET", /^\/tags$/, ({ env }) => data.listTags(env)],
   ["GET", /^\/sync-request$/, ({ env }) => syncReq.getSyncRequest(env)],
   ["POST", /^\/sync-request$/, ({ env, email }) => syncReq.requestSync(env, email)],

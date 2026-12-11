@@ -54,7 +54,8 @@ const result = await build({
 
 // The dashboard page and its own scripts, changed only where listed.
 const files = {};
-for (const f of ["index.html", "app.js", "theme.js", "sub.js", "bills.js"]) files[f] = await readFile(join(root, "public", f), "utf8");
+const sourceText = async (folder, file) => (await readFile(join(root, folder, file), "utf8")).replaceAll("\r\n", "\n");
+for (const f of ["index.html", "app.js", "theme.js", "sub.js", "bills.js"]) files[f] = await sourceText("public", f);
 const editIn = (file, what, from, to, count = 1) => {
   const text = files[file];
   const n = typeof from === "string" ? text.split(from).length - 1 : (text.match(from) ?? []).length;
@@ -85,6 +86,8 @@ editIn("bills.js", "no Gmail (the demo has no Gmail script)", /\n\s*<a class="pi
 editIn("sub.js", "no screenshot reader", `<button type="button" class="pill" data-scan>Read a screenshot</button>`, "");
 editIn("theme.js", "light by default", `|| (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")`, `|| "light"`);
 edit("relative asset paths", /(href|src)="\/(favicon\.svg|favicon-32\.png|apple-touch-icon\.png|abc\.css|abc\.js|bills\.css|bills\.js|bam\.css|bam\.js|cfa\.css|cfa\.js|charts\.js|charts\.css|egg\.css|egg\.js|accounts\.css|accounts\.js|sub\.css|sub\.js|swipe\.js|reconcile\.js|app\.js|theme\.js)"/g, (_, a, f) => `${a}="${f}"`, "some");
+edit("relative merchant category script", 'src="/categories.js"', 'src="categories.js"');
+edit("relative merchant category styles", 'href="/categories.css"', 'href="categories.css"');
 const html0 = files["index.html"];
 if (/(href|src)="\/(?!connect|add-user)[a-z]/.test(html0)) throw new Error(`build-demo: an absolute asset path is left: ${html0.match(/(href|src)="\/(?!connect|add-user)[^"]*"/)[0]}`);
 edit("demo styles", /^<\/head>$/m, `<link rel="stylesheet" href="demo.css" />\n</head>`);
@@ -101,6 +104,7 @@ if (goatcounter) edit("GoatCounter", /^<\/body>$/m, GOATCOUNTER);
 for (const [f, text] of Object.entries(files)) await writeFile(join(out, f), text);
 for (const f of ["abc.js", "abc.css", "bills.css", "bam.js", "bam.css", "pdf-read.js", "points-parse.js", "cfa.js", "cfa.css", "charts.js", "charts.css", "egg.js", "egg.css", "accounts.js", "accounts.css", "sub.css", "sub-parse.js", "swipe.js", "reconcile.js", "bill-parse.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png"]) await copyFile(join(root, "public", f), join(out, f));
 await copyFile(join(root, "demo/demo.css"), join(out, "demo.css"));
+for (const f of ["categories.js", "categories.css"]) await copyFile(join(root, "public", f), join(out, f));
 // pdf.js for reading bill PDFs in the demo too (still only in the visitor's browser).
 await mkdir(join(out, "vendor/pdfjs"), { recursive: true });
 for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs", "LICENSE"]) await copyFile(join(root, "public/vendor/pdfjs", f), join(out, "vendor/pdfjs", f));
@@ -111,7 +115,7 @@ for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs", "LICENSE"]) await copyFile
 // demo's data afresh, as the dashboard does. No service worker, install or device lock; Gmail pull
 // and the screenshot reader need a real Kos, so their tabs go. Each edit is checked, as above.
 const kosFiles = {};
-for (const f of ["index.html", "kos.js", "map.js"]) kosFiles[f] = await readFile(join(root, "public/kos", f), "utf8");
+for (const f of ["index.html", "kos.js", "map.js"]) kosFiles[f] = await sourceText("public/kos", f);
 const editKos = (file, what, from, to, count = 1) => {
   const text = kosFiles[file];
   const n = typeof from === "string" ? text.split(from).length - 1 : (text.match(from) ?? []).length;

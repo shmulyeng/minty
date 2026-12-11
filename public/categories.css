@@ -1,0 +1,9 @@
+.merchant-categories .mc-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-block: 10px; }
+.merchant-categories .mc-controls label { display: grid; gap: 4px; font-size: 13px; }
+.merchant-categories input, .merchant-categories select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; padding: 6px; }
+.merchant-categories summary { cursor: pointer; font-weight: 650; }
+.merchant-categories .mc-note { font-size: 13px; color: var(--muted); }
+.merchant-categories table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; }
+.merchant-categories caption { text-align: left; font-weight: 650; padding-bottom: 6px; }
+.merchant-categories th, .merchant-categories td { padding: 6px; text-align: left; border-bottom: 1px solid var(--hairline); }
+.merchant-categories th:last-child, .merchant-categories td:last-child { text-align: right; }
